@@ -60,7 +60,7 @@ jobs:
           echo "WASI_SDK_PATH=${llvm_dir}" >> "${GITHUB_ENV}"
           wasixcc --version
           echo "${sysroot}"
-          "${llvm_dir}/clang" --version
+          "${llvm_dir}/bin/clang" --version
 
       - name: Build OpenSSL (WASIX)
         shell: bash
