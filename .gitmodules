@@ -14,3 +14,6 @@
 [submodule "deps/libev-wasix"]
 	path = deps/libev-wasix
 	url = git@github.com:Anodized-Titanium/libev.git
+[submodule "deps/openssl-wasix"]
+	path = deps/openssl-wasix
+	url = https://github.com/wasix-org/openssl.git

@@ -25,11 +25,14 @@ jobs:
           git submodule sync --recursive
           git -c protocol.version=2 submodule update --init --recursive --depth=1 \
             deps/libev-wasix \
+            deps/openssl-wasix \
             third-party/urlparse
           test -f deps/libev-wasix/ev.c
+          test -f deps/openssl-wasix/Configure
+          test -f deps/openssl-wasix/wasix.sh
           test -f third-party/urlparse/urlparse.c
 
-      - name: Verify vendored WASIX dependencies
+      - name: Verify vendored WASIX source dependencies
         shell: bash
         run: |
           set -euo pipefail
@@ -37,9 +40,6 @@ jobs:
           test -f deps/cares/include/ares.h
           test -f deps/zlib/zlib.h
           test -f deps/zlib/zconf.h.cmakein
-          test -f deps/openssl-wasix/include/openssl/ssl.h
-          test -f deps/openssl-wasix/libssl.a
-          test -f deps/openssl-wasix/libcrypto.a
 
       - name: Install wasixcc
         uses: wasix-org/wasixcc@v0.4.3
@@ -47,6 +47,39 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           sysroot-tag: v2026-05-26.1
           version: v0.4.3
+
+      - name: Configure WASIX toolchain environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          sysroot="$(wasixccenv print-sysroot)"
+          llvm_dir="$(cd "$(dirname "$(command -v wasixcc)")/../llvm" && pwd)"
+          echo "WASIXCC_SYSROOT=${sysroot}" >> "${GITHUB_ENV}"
+          echo "WASIX_SYSROOT=${sysroot}" >> "${GITHUB_ENV}"
+          echo "WASI_SDK_PATH=${llvm_dir}" >> "${GITHUB_ENV}"
+          wasixcc --version
+          wasixcc --print-sysroot
+          "${llvm_dir}/clang" --version
+
+      - name: Build OpenSSL (WASIX)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd deps/openssl-wasix
+          export RANLIB="$(command -v wasixranlib)"
+          export AR="$(command -v wasixar)"
+          export NM="$(command -v wasixnm)"
+          export CC="$(command -v wasixcc)"
+          export CXX="$(command -v wasixcc)"
+          export CFLAGS="--sysroot=${WASIX_SYSROOT} --target=wasm32-wasi -matomics -mbulk-memory -mmutable-globals -pthread -mthread-model posix -ftls-model=local-exec -fno-trapping-math -D_WASI_EMULATED_MMAN -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_PROCESS_CLOCKS -DUSE_TIMEGM -DOPENSSL_NO_SECURE_MEMORY -DOPENSSL_NO_DGRAM -DOPENSSL_THREADS -O3 -g -flto"
+          export LDFLAGS="-Wl,--shared-memory -Wl,--max-memory=4294967296 -Wl,--import-memory -Wl,--export-dynamic -Wl,--export=__heap_base -Wl,--export=__stack_pointer -Wl,--export=__data_end -Wl,--export=__wasm_init_tls -Wl,--export=__wasm_signal -Wl,--export=__tls_size -Wl,--export=__tls_align -Wl,--export=__tls_base"
+          ./Configure gcc no-shared no-pic threads no-asm no-tests no-apps no-afalgeng -DUSE_TIMEGM -DOPENSSL_NO_SECURE_MEMORY -DOPENSSL_NO_DGRAM -DOPENSSL_THREADS
+          make -j"$(nproc)"
+          "${RANLIB}" libcrypto.a
+          "${RANLIB}" libssl.a
+          test -f include/openssl/ssl.h
+          test -f libssl.a
+          test -f libcrypto.a
 
       - name: Configure nghttp2 (WASIX)
         shell: bash
