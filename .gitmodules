@@ -17,3 +17,6 @@
 [submodule "deps/openssl-wasix"]
 	path = deps/openssl-wasix
 	url = https://github.com/wasix-org/openssl.git
+[submodule "deps/libxml2-wasix"]
+	path = deps/libxml2-wasix
+	url = https://github.com/GNOME/libxml2.git

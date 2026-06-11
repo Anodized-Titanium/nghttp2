@@ -25,10 +25,13 @@ jobs:
           git submodule sync --recursive
           git -c protocol.version=2 submodule update --init --depth=1 \
             deps/libev-wasix \
+            deps/libxml2-wasix \
             deps/openssl-wasix
           git -c protocol.version=2 submodule update --init --recursive --depth=1 \
             third-party/urlparse
           test -f deps/libev-wasix/ev.c
+          test -f deps/libxml2-wasix/CMakeLists.txt
+          test -f deps/libxml2-wasix/include/libxml/HTMLparser.h
           test -f deps/openssl-wasix/Configure
           test -f deps/openssl-wasix/wasix.sh
           test -f third-party/urlparse/urlparse.c
@@ -98,6 +101,7 @@ jobs:
             -DBUILD_TESTING=OFF \
             -DENABLE_EXAMPLES=OFF \
             -DENABLE_HPACK_TOOLS=OFF \
+            -DWITH_LIBXML2=ON \
             -DNGHTTP2_USE_WASIX_DEPS=ON \
             -DNGHTTP2_USE_BUNDLED_ZLIB=ON \
             -DNGHTTP2_USE_WASIX_LIBEV=ON
