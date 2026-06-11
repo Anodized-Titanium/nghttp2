@@ -1,11 +1,7 @@
 name: docker-build
 
 on:
-  push:
-    paths:
-    - docker/Dockerfile
-    branches:
-    - '**'
+  workflow_dispatch:
 
 permissions: read-all
 

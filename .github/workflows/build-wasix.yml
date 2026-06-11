@@ -23,9 +23,10 @@ jobs:
           set -euo pipefail
           git config --global url."https://github.com/".insteadOf git@github.com:
           git submodule sync --recursive
-          git -c protocol.version=2 submodule update --init --recursive --depth=1 \
+          git -c protocol.version=2 submodule update --init --depth=1 \
             deps/libev-wasix \
-            deps/openssl-wasix \
+            deps/openssl-wasix
+          git -c protocol.version=2 submodule update --init --recursive --depth=1 \
             third-party/urlparse
           test -f deps/libev-wasix/ev.c
           test -f deps/openssl-wasix/Configure
@@ -58,7 +59,7 @@ jobs:
           echo "WASIX_SYSROOT=${sysroot}" >> "${GITHUB_ENV}"
           echo "WASI_SDK_PATH=${llvm_dir}" >> "${GITHUB_ENV}"
           wasixcc --version
-          wasixcc --print-sysroot
+          echo "${sysroot}"
           "${llvm_dir}/clang" --version
 
       - name: Build OpenSSL (WASIX)
