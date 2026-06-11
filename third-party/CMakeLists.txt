@@ -8,6 +8,9 @@ if(ENABLE_THIRD_PARTY)
   target_include_directories(llhttp PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/llhttp/include"
   )
+  if(NGHTTP2_USE_WASIX_DEPS)
+    target_compile_definitions(llhttp PRIVATE LLHTTP_DISABLE_WASM_BINDINGS=1)
+  endif()
   set_target_properties(llhttp PROPERTIES
     POSITION_INDEPENDENT_CODE ON
   )

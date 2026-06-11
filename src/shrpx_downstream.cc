@@ -420,8 +420,8 @@ void Downstream::crumble_request_cookie(std::vector<nghttp2_nv> &nva) {
       continue;
     }
 
-    for (auto it = std::ranges::begin(kv.value);
-         it != std::ranges::end(kv.value);) {
+    auto last = kv.value.data() + kv.value.size();
+    for (auto it = kv.value.data(); it != last;) {
       if (*it == '\t' || *it == ' ' || *it == ';') {
         ++it;
         continue;
@@ -429,7 +429,7 @@ void Downstream::crumble_request_cookie(std::vector<nghttp2_nv> &nva) {
 
       auto first = it;
 
-      it = std::ranges::find(it, std::ranges::end(kv.value), ';');
+      it = std::ranges::find(it, last, ';');
 
       nva.push_back({(uint8_t *)"cookie", (uint8_t *)first, str_size("cookie"),
                      (size_t)(it - first),

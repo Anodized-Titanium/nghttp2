@@ -60,12 +60,12 @@ namespace nghttp2 {
 
 template <size_t N> struct Memchunk {
   Memchunk(Memchunk *next_chunk)
-    : pos(std::ranges::begin(buf)), last(pos), knext(next_chunk) {}
+    : pos(buf.data()), last(pos), knext(next_chunk) {}
   size_t len() const { return as_unsigned(last - pos); }
   size_t left() const {
-    return static_cast<size_t>(std::ranges::end(buf) - last);
+    return static_cast<size_t>(buf.data() + buf.size() - last);
   }
-  void reset() { pos = last = std::ranges::begin(buf); }
+  void reset() { pos = last = buf.data(); }
   std::array<uint8_t, N> buf;
   uint8_t *pos, *last;
   Memchunk *knext;
@@ -195,7 +195,14 @@ template <typename Memchunk> struct Memchunks {
     append(s, s + count);
   }
   template <std::ranges::forward_range R>
-  requires(!std::is_array_v<std::remove_cvref_t<R>>)
+  requires(!std::is_array_v<std::remove_cvref_t<R>> &&
+           std::ranges::contiguous_range<R>)
+  void append(R &&r) {
+    append(std::ranges::data(r), std::ranges::size(r));
+  }
+  template <std::ranges::forward_range R>
+  requires(!std::is_array_v<std::remove_cvref_t<R>> &&
+           !std::ranges::contiguous_range<R>)
   void append(R &&r) {
     append(std::ranges::begin(r), std::ranges::end(r));
   }
@@ -557,13 +564,13 @@ template <typename Memchunk> struct MemchunkBuffer {
   size_t drain_reset(size_t count) {
     count = std::min(count, rleft());
     chunk->last = std::ranges::copy(chunk->pos + count, chunk->last,
-                                    std::ranges::begin(chunk->buf))
+                                    chunk->buf.data())
                     .out;
-    chunk->pos = std::ranges::begin(chunk->buf);
+    chunk->pos = chunk->buf.data();
     return count;
   }
   void reset() { chunk->reset(); }
-  uint8_t *begin() { return std::ranges::begin(chunk->buf); }
+  uint8_t *begin() { return chunk->buf.data(); }
   uint8_t &operator[](size_t n) { return chunk->buf[n]; }
   const uint8_t &operator[](size_t n) const { return chunk->buf[n]; }
   // Returns the readable chunk of data.

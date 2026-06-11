@@ -311,15 +311,15 @@ std::expected<size_t, Error> Router::match(std::string_view host,
   const RNode *node;
   size_t offset;
 
-  node = match_complete(&offset, &root_, std::ranges::begin(host),
-                        std::ranges::end(host));
+  node = match_complete(&offset, &root_, host.data(),
+                        host.data() + host.size());
   if (node == nullptr) {
     return std::unexpected{Error::ENTITY_NOT_FOUND};
   }
 
   bool pattern_is_wildcard;
-  node = match_partial(&pattern_is_wildcard, node, offset,
-                       std::ranges::begin(path), std::ranges::end(path));
+  node = match_partial(&pattern_is_wildcard, node, offset, path.data(),
+                       path.data() + path.size());
   if (node == nullptr || node == &root_) {
     return std::unexpected{Error::ENTITY_NOT_FOUND};
   }
@@ -336,8 +336,7 @@ std::expected<size_t, Error> Router::match(std::string_view s) const {
   const RNode *node;
   size_t offset;
 
-  node =
-    match_complete(&offset, &root_, std::ranges::begin(s), std::ranges::end(s));
+  node = match_complete(&offset, &root_, s.data(), s.data() + s.size());
   if (node == nullptr) {
     return std::unexpected{Error::ENTITY_NOT_FOUND};
   }
@@ -398,8 +397,8 @@ std::expected<size_t, Error> Router::match_prefix(size_t *nread,
     *last_node = &root_;
   }
 
-  auto node = ::shrpx::match_prefix(nread, *last_node, std::ranges::begin(s),
-                                    std::ranges::end(s));
+  auto node =
+    ::shrpx::match_prefix(nread, *last_node, s.data(), s.data() + s.size());
   if (node == nullptr) {
     return std::unexpected{Error::ENTITY_NOT_FOUND};
   }

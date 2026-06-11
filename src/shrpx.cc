@@ -463,8 +463,11 @@ void exec_binary() {
     return;
   }
 
+#ifdef __wasi__
+  Log{ERROR} << "Executing new binary is unsupported on WASIX";
+  return;
+#else  // !defined(__wasi__)
   const auto &oldset = *maybe_oldset;
-
   auto pid = fork();
 
   if (pid != 0) {
@@ -486,6 +489,7 @@ void exec_binary() {
 
     return;
   }
+#endif // !defined(__wasi__)
 
   // child process
 
@@ -1359,7 +1363,19 @@ fork_worker_process(const std::vector<InheritedUNIXDomainAddr> &iaddrs
   pid_t pid = 0;
 
   if (!config->single_process) {
+#ifdef __wasi__
+    Log{ERROR} << "Worker process mode is unsupported on WASIX";
+    close(ipc_fd[0]);
+    close(ipc_fd[1]);
+#  ifdef ENABLE_HTTP3
+    close(quic_ipc_fd[0]);
+    close(quic_ipc_fd[1]);
+#  endif // defined(ENABLE_HTTP3)
+    shrpx_signal_set(&oldset);
+    return std::unexpected{Error::UNSUPPORTED};
+#else  // !defined(__wasi__)
     pid = fork();
+#endif // !defined(__wasi__)
   }
 
   if (pid == 0) {

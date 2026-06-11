@@ -1,0 +1,107 @@
+name: build wasix
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  nghttp2-wasix:
+    name: nghttp2-wasix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure WASIX submodules are initialized
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global url."https://github.com/".insteadOf git@github.com:
+          git submodule sync --recursive
+          git -c protocol.version=2 submodule update --init --recursive --depth=1 \
+            deps/libev-wasix \
+            third-party/urlparse
+          test -f deps/libev-wasix/ev.c
+          test -f third-party/urlparse/urlparse.c
+
+      - name: Verify vendored WASIX dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f deps/cares/CMakeLists.txt
+          test -f deps/cares/include/ares.h
+          test -f deps/zlib/zlib.h
+          test -f deps/zlib/zconf.h.cmakein
+          test -f deps/openssl-wasix/include/openssl/ssl.h
+          test -f deps/openssl-wasix/libssl.a
+          test -f deps/openssl-wasix/libcrypto.a
+
+      - name: Install wasixcc
+        uses: wasix-org/wasixcc@v0.4.3
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          sysroot-tag: v2026-05-26.1
+          version: v0.4.3
+
+      - name: Configure nghttp2 (WASIX)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-wasix \
+            -DCMAKE_SYSTEM_NAME=WASI \
+            -DCMAKE_C_COMPILER=wasixcc \
+            -DCMAKE_CXX_COMPILER=wasixcc++ \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DBUILD_STATIC_LIBS=ON \
+            -DENABLE_APP=ON \
+            -DENABLE_LIB_ONLY=OFF \
+            -DENABLE_HTTP3=OFF \
+            -DBUILD_TESTING=OFF \
+            -DENABLE_EXAMPLES=OFF \
+            -DENABLE_HPACK_TOOLS=OFF \
+            -DNGHTTP2_USE_WASIX_DEPS=ON \
+            -DNGHTTP2_USE_BUNDLED_ZLIB=ON \
+            -DNGHTTP2_USE_WASIX_LIBEV=ON
+
+      - name: Build nghttp2 (WASIX)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build build-wasix -j"$(nproc)"
+          file build-wasix/src/nghttp
+          file build-wasix/src/nghttpd
+          file build-wasix/src/nghttpx
+          file build-wasix/src/h2load
+
+      - name: Install Wasmer CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl https://get.wasmer.io -sSfL | sh -s "v7.2.0-alpha.3"
+          echo "${HOME}/.wasmer/bin" >> "${GITHUB_PATH}"
+          "${HOME}/.wasmer/bin/wasmer" --version
+
+      - name: Smoke test nghttp2 (WASIX)
+        shell: bash
+        run: |
+          set -euo pipefail
+          wasmer run build-wasix/src/nghttp -- --version
+          wasmer run build-wasix/src/nghttpd -- --version
+          wasmer run build-wasix/src/nghttpx -- --version
+          wasmer run build-wasix/src/h2load -- --version
+
+      - name: Upload nghttp2 artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nghttp2-wasix
+          path: |
+            build-wasix/src/nghttp
+            build-wasix/src/nghttpd
+            build-wasix/src/nghttpx
+            build-wasix/src/h2load
+          if-no-files-found: error

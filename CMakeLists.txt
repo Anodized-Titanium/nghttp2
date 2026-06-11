@@ -53,21 +53,148 @@ endif()
 include(GNUInstallDirs)
 include(CMakeDependentOption)
 
+option(NGHTTP2_USE_BUNDLED_ZLIB
+  "Build zlib from deps/zlib instead of using a system zlib" OFF)
+option(NGHTTP2_USE_WASIX_DEPS
+  "Use vendored WASIX dependencies from deps/" OFF)
+option(NGHTTP2_USE_WASIX_LIBEV
+  "Build h2load with vendored WASIX libev from deps/libev-wasix" OFF)
+option(ENABLE_H2LOAD_ONLY
+  "Build only h2load when ENABLE_APP is enabled" OFF)
+
 # For documentation
 find_package(Python3 COMPONENTS Interpreter)
 
 # Auto-detection of features that can be toggled
 if(NOT ENABLE_LIB_ONLY)
   enable_language(CXX)
-  find_package(Libev 4.11)
-  find_package(Libcares 1.7.5)
-  find_package(ZLIB 1.2.3)
+  if(NGHTTP2_USE_WASIX_LIBEV)
+    set(NGHTTP2_WASIX_LIBEV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/libev-wasix")
+    add_library(nghttp2_wasix_libev STATIC
+      "${NGHTTP2_WASIX_LIBEV_DIR}/ev.c")
+    target_include_directories(nghttp2_wasix_libev PUBLIC
+      "${NGHTTP2_WASIX_LIBEV_DIR}")
+    target_compile_definitions(nghttp2_wasix_libev PRIVATE
+      EV_STANDALONE=1
+      EV_USE_SELECT=0
+      EV_USE_POLL=1
+      EV_USE_EPOLL=0
+      EV_USE_KQUEUE=0
+      EV_USE_PORT=0
+      EV_USE_INOTIFY=0
+      EV_USE_EVENTFD=0
+      EV_USE_SIGNALFD=0)
+    set(LIBEV_FOUND TRUE)
+    set(LIBEV_INCLUDE_DIRS "${NGHTTP2_WASIX_LIBEV_DIR}")
+    set(LIBEV_LIBRARIES nghttp2_wasix_libev)
+  else()
+    find_package(Libev 4.11)
+  endif()
+  if(NGHTTP2_USE_WASIX_DEPS)
+    set(NGHTTP2_WASIX_CARES_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/cares")
+    if(EXISTS "${NGHTTP2_WASIX_CARES_DIR}/CMakeLists.txt")
+      set(CARES_STATIC ON CACHE BOOL "" FORCE)
+      set(CARES_SHARED OFF CACHE BOOL "" FORCE)
+      set(CARES_INSTALL OFF CACHE BOOL "" FORCE)
+      set(CARES_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+      set(CARES_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+      add_subdirectory("${NGHTTP2_WASIX_CARES_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/deps/cares")
+      set(LIBCARES_FOUND TRUE)
+      set(LIBCARES_INCLUDE_DIR "${NGHTTP2_WASIX_CARES_DIR}/include")
+      set(LIBCARES_LIBRARIES c-ares::cares)
+    else()
+      set(LIBCARES_FOUND FALSE)
+      set(LIBCARES_INCLUDE_DIR "")
+      set(LIBCARES_LIBRARIES "")
+    endif()
+  else()
+    find_package(Libcares 1.7.5)
+  endif()
+  if(NGHTTP2_USE_BUNDLED_ZLIB)
+    set(NGHTTP2_BUNDLED_ZLIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/deps/zlib")
+    if(NOT EXISTS "${NGHTTP2_BUNDLED_ZLIB_DIR}/zlib.h")
+      message(FATAL_ERROR
+        "NGHTTP2_USE_BUNDLED_ZLIB=ON but deps/zlib/zlib.h was not found")
+    endif()
+
+    set(NGHTTP2_BUNDLED_ZLIB_BINARY_DIR
+      "${CMAKE_CURRENT_BINARY_DIR}/deps/zlib")
+    set(Z_HAVE_UNISTD_H 1)
+    file(MAKE_DIRECTORY "${NGHTTP2_BUNDLED_ZLIB_BINARY_DIR}")
+    configure_file(
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/zconf.h.cmakein"
+      "${NGHTTP2_BUNDLED_ZLIB_BINARY_DIR}/zconf.h"
+      @ONLY)
+
+    add_library(nghttp2_bundled_zlib STATIC
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/adler32.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/compress.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/crc32.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/deflate.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/gzclose.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/gzlib.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/gzread.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/gzwrite.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/inflate.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/infback.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/inftrees.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/inffast.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/trees.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/uncompr.c"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}/zutil.c")
+    target_include_directories(nghttp2_bundled_zlib PUBLIC
+      "${NGHTTP2_BUNDLED_ZLIB_BINARY_DIR}"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}")
+
+    set(ZLIB_FOUND TRUE)
+    set(ZLIB_INCLUDE_DIRS
+      "${NGHTTP2_BUNDLED_ZLIB_BINARY_DIR}"
+      "${NGHTTP2_BUNDLED_ZLIB_DIR}")
+    set(ZLIB_LIBRARIES nghttp2_bundled_zlib)
+  else()
+    find_package(ZLIB 1.2.3)
+  endif()
   find_package(Libbrotlienc 1.0.9)
   find_package(Libbrotlidec 1.0.9)
 endif()
 
+if(NGHTTP2_USE_WASIX_DEPS AND WITH_WOLFSSL)
+  message(FATAL_ERROR "NGHTTP2_USE_WASIX_DEPS supports OpenSSL, not wolfSSL")
+endif()
+
 if(WITH_WOLFSSL)
   find_package(WolfSSL 5.7.0)
+elseif(NGHTTP2_USE_WASIX_DEPS)
+  set(NGHTTP2_WASIX_OPENSSL_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/deps/openssl-wasix")
+  find_library(NGHTTP2_WASIX_OPENSSL_CRYPTO
+    NAMES crypto libcrypto
+    PATHS "${NGHTTP2_WASIX_OPENSSL_DIR}" "${NGHTTP2_WASIX_OPENSSL_DIR}/lib"
+    NO_DEFAULT_PATH)
+  find_library(NGHTTP2_WASIX_OPENSSL_SSL
+    NAMES ssl libssl
+    PATHS "${NGHTTP2_WASIX_OPENSSL_DIR}" "${NGHTTP2_WASIX_OPENSSL_DIR}/lib"
+    NO_DEFAULT_PATH)
+  if(NOT NGHTTP2_WASIX_OPENSSL_CRYPTO OR NOT NGHTTP2_WASIX_OPENSSL_SSL)
+    message(FATAL_ERROR
+      "NGHTTP2_USE_WASIX_DEPS=ON but deps/openssl-wasix does not contain libssl/libcrypto")
+  endif()
+
+  add_library(OpenSSL::Crypto STATIC IMPORTED GLOBAL)
+  set_target_properties(OpenSSL::Crypto PROPERTIES
+    IMPORTED_LOCATION "${NGHTTP2_WASIX_OPENSSL_CRYPTO}"
+    INTERFACE_INCLUDE_DIRECTORIES "${NGHTTP2_WASIX_OPENSSL_DIR}/include")
+
+  add_library(OpenSSL::SSL STATIC IMPORTED GLOBAL)
+  set_target_properties(OpenSSL::SSL PROPERTIES
+    IMPORTED_LOCATION "${NGHTTP2_WASIX_OPENSSL_SSL}"
+    INTERFACE_INCLUDE_DIRECTORIES "${NGHTTP2_WASIX_OPENSSL_DIR}/include")
+  target_link_libraries(OpenSSL::SSL INTERFACE OpenSSL::Crypto)
+
+  set(OPENSSL_FOUND TRUE)
+  set(OPENSSL_INCLUDE_DIR "${NGHTTP2_WASIX_OPENSSL_DIR}/include")
+  set(OPENSSL_INCLUDE_DIRS "${OPENSSL_INCLUDE_DIR}")
+  set(OPENSSL_LIBRARIES OpenSSL::SSL OpenSSL::Crypto)
 else()
   find_package(OpenSSL 1.1.1)
 endif()

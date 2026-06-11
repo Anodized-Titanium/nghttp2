@@ -1821,6 +1821,10 @@ std::expected<void, Error> daemonize(int nochdir, int noclose) {
   }
 
   return {};
+#elif defined(__wasi__)
+  (void)nochdir;
+  (void)noclose;
+  return std::unexpected{Error::UNSUPPORTED};
 #else  // !defined(__APPLE__) && !defined(__sgi)
   if (daemon(nochdir, noclose) != 0) {
     return std::unexpected{Error::LIBC};

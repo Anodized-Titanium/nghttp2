@@ -1286,8 +1286,9 @@ almost_done:
 
 std::vector<LinkHeader> parse_link_header(std::string_view src) {
   std::vector<LinkHeader> res;
-  for (auto first = std::ranges::begin(src); first != std::ranges::end(src);) {
-    auto rv = parse_next_link_header_once(first, std::ranges::end(src));
+  auto last = src.data() + src.size();
+  for (auto first = src.data(); first != last;) {
+    auto rv = parse_next_link_header_once(first, last);
     first = rv.second;
     auto &link = rv.first;
     if (!link.uri.empty()) {
